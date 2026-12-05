@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>우리 동네 마을 탐험 지도 - V-World 에듀맵</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/openlayers/openlayers.github.io@master/en/v6.15.1/css/ol.css" />
+  <script src="https://cdn.jsdelivr.net/gh/openlayers/openlayers.github.io@master/en/v6.15.1/build/ol.js"></script>
+  <style>
+    :root {
+      --primary: #1b6b50;
+      --primary-dark: #14533e;
+      --primary-light: #e8f5f0;
+      --accent: #f59e0b;
+      --blue: #2563eb;
+      --danger: #dc2626;
+      --bg: #f8fafc;
+      --text: #1e293b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif; }
+    body { display: flex; flex-direction: column; height: 100vh; color: var(--text); background: var(--bg); overflow: hidden; }
+
+    /* 상단 헤더 */
+    header {
+      background: #ffffff; border-bottom: 1px solid var(--border);
+      padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      z-index: 20; box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .brand-badge { background: var(--primary); color: #fff; font-weight: 700; font-size: 11.5px; padding: 4px 8px; border-radius: 6px; }
+    .brand h1 { font-size: 17px; font-weight: 800; color: #0f172a; }
+
+    .api-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .api-controls input {
+      padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px; width: 205px;
+    }
+    .btn {
+      padding: 6px 11px; border: none; border-radius: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: 0.15s;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: #334155; }
+    .btn-outline:hover { background: #f1f5f9; }
+    .btn-outline.active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-accent:hover { background: #d97706; }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-blue:hover { background: #1d4ed8; }
+    .btn-danger { background: #fee2e2; color: var(--danger); border: 1px solid #fecaca; }
+
+    /* 메인 작업 영역 */
+    .workspace { display: flex; flex: 1; overflow: hidden; position: relative; }
+
+    /* 좌측 사이드바 */
+    aside {
+      width: 370px; background: #fff; border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow-y: auto; z-index: 10;
+    }
+    .progress-card {
+      padding: 15px 16px; background: linear-gradient(135deg, #1b6b50 0%, #258565 100%); color: #fff;
+    }
+    .progress-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; }
+    .progress-bar-bg { background: rgba(255,255,255,0.25); height: 8px; border-radius: 99px; overflow: hidden; }
+    .progress-bar-fill { background: #fde047; height: 100%; width: 0%; transition: width 0.3s ease; }
+    .toolbar-row {
+      display: flex; gap: 6px; padding: 10px 12px; background: #f8fafc; border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+
+    .section-title {
+      padding: 12px 14px 6px; font-size: 12.5px; font-weight: 700; color: #64748b;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .spot-list { list-style: none; padding: 0 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+    .spot-item {
+      border: 1px solid var(--border); border-radius: 10px; padding: 11px; cursor: pointer;
+      transition: all 0.15s; background: #fff; display: flex; align-items: flex-start; gap: 10px;
+    }
+    .spot-item:hover { border-color: var(--primary); background: #f8fafc; }
+    .spot-num {
+      width: 25px; height: 25px; border-radius: 50%; background: var(--primary); color: #fff;
+      font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .spot-item.completed .spot-num { background: #16a34a; }
+    .spot-info { flex: 1; min-width: 0; }
+    .spot-info h4 { font-size: 13.5px; font-weight: 700; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .spot-info p { font-size: 12px; color: #64748b; line-height: 1.4; }
+    .pin-thumb {
+      width: 100%; max-height: 110px; object-fit: cover; border-radius: 6px; margin-top: 6px; border: 1px solid var(--border);
+    }
+    .stamp-badge {
+      font-size: 11px; padding: 2px 7px; border-radius: 99px; font-weight: 700; flex-shrink: 0;
+      background: #f1f5f9; color: #64748b;
+    }
+    .spot-item.completed .stamp-badge { background: #dcfce7; color: #15803d; }
+
+    /* 지도 영역 */
+    .map-wrap { flex: 1; position: relative; }
+    #map { width: 100%; height: 100%; }
+
+    .map-floating-bar {
+      position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; z-index: 15;
+    }
+    .floating-group {
+      display: flex; gap: 5px; background: rgba(255,255,255,0.96); padding: 6px; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12); flex-wrap: wrap;
+    }
+    .wms-panel {
+      background: rgba(255,255,255,0.96); padding: 10px 12px; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12); font-size: 12px; width: 215px;
+    }
+    .wms-panel-title { font-weight: 700; color: #0f172a; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+    .wms-item { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; color: #334155; }
+    .wms-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+    .pin-mode-banner {
+      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 99px;
+      font-size: 13px; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      display: none; align-items: center; gap: 10px; z-index: 15;
+    }
+    .pin-mode-banner.show { display: flex; }
+
+    /* 모달 */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.55);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 14px; max-width: 480px; width: 100%; max-height: 90vh; overflow-y: auto;
+      padding: 22px; box-shadow: 0 10px 25px rgba(0,0,0,0.22); animation: pop 0.16s ease-out;
+    }
+    .modal.wide { max-width: 680px; }
+    @keyframes pop { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .modal-tag { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--primary-light); color: var(--primary); }
+    .close-btn { background: none; border: none; font-size: 22px; cursor: pointer; color: #64748b; line-height: 1; }
+    .modal h3 { font-size: 18px; margin-bottom: 8px; }
+    .modal-desc { font-size: 13.5px; color: #475569; line-height: 1.55; margin-bottom: 14px; background: #f8fafc; padding: 12px; border-radius: 8px; }
+
+    .quiz-box { border-top: 1px dashed #cbd5e1; padding-top: 14px; }
+    .quiz-q { font-size: 14px; font-weight: 700; margin-bottom: 10px; color: #0f172a; }
+    .quiz-options { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      text-align: left; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px;
+      background: #fff; font-size: 13px; cursor: pointer; transition: 0.12s;
+    }
+    .quiz-opt:hover { background: #f1f5f9; }
+    .quiz-opt.correct { background: #dcfce7; border-color: #16a34a; color: #15803d; font-weight: 700; }
+    .quiz-opt.wrong { background: #fee2e2; border-color: #dc2626; color: #b91c1c; }
+
+    .form-group { margin-bottom: 11px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #334155; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 13px;
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    /* 인쇄용 체험 보고서 */
+    .report-sheet { border: 1px solid #cbd5e1; padding: 20px; border-radius: 8px; background: #fff; }
+    .report-title { text-align: center; font-size: 20px; font-weight: 800; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
+    .report-meta { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 16px; color: #334155; }
+    .report-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 16px; }
+    .report-table th, .report-table td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
+    .report-table th { background: #f1f5f9; }
+
+    @media print {
+      body * { visibility: hidden; }
+      #reportModal, #reportModal * { visibility: visible; }
+      #reportModal { position: absolute; inset: 0; background: #fff; padding: 0; display: block !important; }
+      .modal { box-shadow: none; max-width: 100%; padding: 0; }
+      .no-print { display: none !important; }
+    }
+
+    @media (max-width: 820px) {
+      .workspace { flex-direction: column-reverse; }
+      aside { width: 100%; height: 46%; border-right: none; border-top: 1px solid var(--border); }
+      .wms-panel { width: 185px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="brand-badge">V-World 공간정보</span>
+    <h1>우리 동네 마을 탐험 지도</h1>
+  </div>
+  <div class="api-controls">
+    <input type="text" id="vworldKeyInput" placeholder="브이월드 인증키 입력" />
+    <button class="btn btn-primary" onclick="applyVWorldKey()">지도 연결</button>
+    <button class="btn btn-accent" id="togglePinBtn" onclick="startPinPick('custom')">+ 나만의 장소 핀</button>
+    <button class="btn btn-outline" onclick="openCourseEditor()">⚙️ 코스 편집</button>
+    <button class="btn btn-blue" onclick="openReportModal()">🖨️ 체험 보고서</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside>
+    <div class="progress-card">
+      <div class="progress-top">
+        <strong>마을 탐험 스탬프 미션</strong>
+        <span id="stampCountText">0 / 4 완료</span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progressBarFill"></div>
+      </div>
+    </div>
+
+    <!-- 학급 데이터 내보내기/가져오기 툴바 -->
+    <div class="toolbar-row">
+      <button class="btn btn-outline" style="font-size:11.5px;" onclick="exportClassData()">📤 탐험 데이터 저장(JSON)</button>
+      <button class="btn btn-outline" style="font-size:11.5px;" onclick="document.getElementById('importFileInput').click()">📥 학급 데이터 취합</button>
+      <input type="file" id="importFileInput" accept=".json" style="display:none;" onchange="importClassData(event)" />
+    </div>
+
+    <div class="section-title">
+      <span>탐험 코스 지점 (클릭하여 미션 수행)</span>
+      <button class="btn btn-outline" style="padding:2px 7px; font-size:11px;" onclick="fitCourseBounds()">전체 경로</button>
+    </div>
+    <ul class="spot-list" id="courseList"></ul>
+
+    <div class="section-title">
+      <span>내가 발견한 우리 동네 핀 (<span id="customPinCount">0</span>)</span>
+      <button class="btn btn-outline" style="padding:2px 7px; font-size:11px;" onclick="clearCustomPins()">초기화</button>
+    </div>
+    <ul class="spot-list" id="customPinList"></ul>
+  </aside>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+
+    <!-- 우측 상단 배경지도 및 브이월드 WMS 레이어 컨트롤 -->
+    <div class="map-floating-bar">
+      <div class="floating-group">
+        <button class="btn btn-outline active" data-layer="Base" onclick="changeBaseLayer('Base', this)">일반지도</button>
+        <button class="btn btn-outline" data-layer="Satellite" onclick="changeBaseLayer('Satellite', this)">항공사진</button>
+        <button class="btn btn-outline" data-layer="Hybrid" onclick="changeBaseLayer('Hybrid', this)">하이브리드</button>
+        <button class="btn btn-primary" onclick="moveToMyGPS()" title="현재 GPS 위치로 이동">📍 내 위치</button>
+      </div>
+
+      <div class="wms-panel">
+        <div class="wms-panel-title">
+          <span>국가 공간정보 레이어</span>
+          <span style="font-size:10px; color:#64748b;">V-World WMS</span>
+        </div>
+        <label class="wms-item">
+          <input type="checkbox" onchange="toggleWmsLayer('LT_C_SPBD', this.checked)" />
+          <span class="wms-dot" style="background:#ef4444;"></span> 어린이보호구역
+        </label>
+        <label class="wms-item">
+          <input type="checkbox" onchange="toggleWmsLayer('LT_C_UO301', this.checked)" />
+          <span class="wms-dot" style="background:#8b5cf6;"></span> 문화재 보호구역
+        </label>
+        <label class="wms-item">
+          <input type="checkbox" onchange="toggleWmsLayer('LT_C_UQ111', this.checked)" />
+          <span class="wms-dot" style="background:#10b981;"></span> 도시공원·녹지지역
+        </label>
+        <label class="wms-item">
+          <input type="checkbox" onchange="toggleWmsLayer('LT_C_ADEMD_INFO', this.checked)" />
+          <span class="wms-dot" style="background:#3b82f6;"></span> 읍면동 행정경계
+        </label>
+      </div>
+    </div>
+
+    <div class="pin-mode-banner" id="pinModeBanner">
+      <span id="pinBannerText">지도 위 원하는 위치를 클릭해 장소를 등록하세요!</span>
+      <button class="btn btn-outline" style="padding:3px 9px; font-size:12px;" onclick="cancelPinPick()">취소</button>
+    </div>
+  </div>
+</div>
+
+<!-- 1. 장소 미션 퀴즈 모달 -->
+<div class="modal-backdrop" id="missionModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-tag" id="mCategory">역사·문화 탐방</span>
+      <button class="close-btn" onclick="closeModal('missionModal')">&times;</button>
+    </div>
+    <h3 id="mTitle">장소 제목</h3>
+    <div class="modal-desc" id="mDesc">장소 설명</div>
+    <div class="quiz-box">
+      <div class="quiz-q" id="mQuestion">퀴즈 질문</div>
+      <div class="quiz-options" id="mOptions"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 2. 나만의 장소 핀 등록 모달 (사진 첨부 포함) -->
+<div class="modal-backdrop" id="addPinModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-tag">나만의 마을 기록</span>
+      <button class="close-btn" onclick="closeModal('addPinModal')">&times;</button>
+    </div>
+    <h3>새로운 탐험 장소 등록</h3>
+    <p style="font-size:12px; color:#64748b; margin-bottom:10px;" id="selectedCoordText">좌표: -</p>
+    <div class="form-group">
+      <label>작성자 / 모둠명</label>
+      <input type="text" id="pinAuthorInput" placeholder="예: 4학년 2반 1모둠 김민준" />
+    </div>
+    <div class="form-group">
+      <label>장소 이름</label>
+      <input type="text" id="pinTitleInput" placeholder="예: 정릉천 징검다리 왜가리 관찰 지점" />
+    </div>
+    <div class="form-group">
+      <label>탐험 분류</label>
+      <select id="pinCatInput">
+        <option value="생태·자연">🌿 생태·자연 관찰</option>
+        <option value="역사·문화">🏛️ 역사·문화 유산</option>
+        <option value="안전·교통">🚸 통학로 안전·위험요소</option>
+        <option value="공공·편의">🏫 공공기관·편의시설</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>현장 사진 첨부 (선택)</label>
+      <input type="file" id="pinPhotoInput" accept="image/*" capture="environment" onchange="previewPinPhoto(event)" />
+      <img id="pinPhotoPreview" style="display:none; width:100%; max-height:140px; object-fit:cover; border-radius:8px; margin-top:6px;" />
+    </div>
+    <div class="form-group">
+      <label>현장 관찰 메모</label>
+      <textarea id="pinNoteInput" rows="2" placeholder="현장에서 발견한 특징이나 친구들에게 알려주고 싶은 내용을 적어주세요."></textarea>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button class="btn btn-outline" onclick="closeModal('addPinModal')">취소</button>
+      <button class="btn btn-primary" onclick="saveCustomPin()">지도에 핀 저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 3. 교사용 탐험 코스 편집기 모달 -->
+<div class="modal-backdrop" id="courseEditorModal">
+  <div class="modal wide">
+    <div class="modal-header">
+      <span class="modal-tag">교사용 코스 관리</span>
+      <button class="close-btn" onclick="closeModal('courseEditorModal')">&times;</button>
+    </div>
+    <h3>탐험 코스 지점 추가 및 관리</h3>
+    <p style="font-size:12.5px; color:#64748b; margin-bottom:12px;">현재 등록된 탐험 코스를 삭제하거나 새로운 미션 지점을 추가할 수 있습니다.</p>
+
+    <div id="editorSpotList" style="display:flex; flex-direction:column; gap:6px; margin-bottom:14px;"></div>
+
+    <div style="background:#f8fafc; padding:12px; border-radius:10px; border:1px solid var(--border);">
+      <h4 style="font-size:13.5px; margin-bottom:8px;">+ 새 코스 지점 추가</h4>
+      <div class="form-row">
+        <div class="form-group">
+          <label>장소명</label>
+          <input type="text" id="newSpotTitle" placeholder="예: 정릉시장 문화거리" />
+        </div>
+        <div class="form-group">
+          <label>분류</label>
+          <input type="text" id="newSpotCat" placeholder="예: 지역경제·생활" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>경도 (Longitude)</label>
+          <input type="number" step="0.0001" id="newSpotLon" placeholder="127.0095" />
+        </div>
+        <div class="form-group">
+          <label>위도 (Latitude)</label>
+          <input type="number" step="0.0001" id="newSpotLat" placeholder="37.6050" />
+        </div>
+      </div>
+      <div style="margin-bottom:8px;">
+        <button class="btn btn-outline" style="font-size:12px;" onclick="pickCoordForCourse()">🎯 지도 클릭으로 좌표 자동 입력</button>
+      </div>
+      <div class="form-group">
+        <label>장소 설명 및 관찰 포인트</label>
+        <textarea id="newSpotDesc" rows="2" placeholder="학생들이 현장에서 살펴볼 내용을 입력하세요."></textarea>
+      </div>
+      <div class="form-group">
+        <label>미션 퀴즈 질문</label>
+        <input type="text" id="newSpotQ" placeholder="퀴즈 질문을 입력하세요." />
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>보기 3개 (쉼표로 구분)</label>
+          <input type="text" id="newSpotOpts" placeholder="보기1, 보기2, 보기3" />
+        </div>
+        <div class="form-group">
+          <label>정답 번호 (1, 2, 3 중 선택)</label>
+          <select id="newSpotAns">
+            <option value="0">1번 보기</option>
+            <option value="1">2번 보기</option>
+            <option value="2">3번 보기</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; margin-top:6px;">
+        <button class="btn btn-danger" onclick="resetDefaultCourse()">기본 코스 복원</button>
+        <button class="btn btn-primary" onclick="addCourseSpot()">코스에 추가</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 4. 인쇄용 체험 보고서 모달 -->
+<div class="modal-backdrop" id="reportModal">
+  <div class="modal wide">
+    <div class="modal-header no-print">
+      <span class="modal-tag">활동지 출력</span>
+      <button class="close-btn" onclick="closeModal('reportModal')">&times;</button>
+    </div>
+    <div class="report-sheet" id="reportContent">
+      <div class="report-title">우리 동네 마을 탐험 활동 보고서</div>
+      <div class="report-meta">
+        <span>학교/학년반: 서울청덕초등학교 ______학년 ______반</span>
+        <span>이름: ______________</span>
+        <span id="reportDateText">탐험일: -</span>
+      </div>
+
+      <h4 style="font-size:14px; margin-bottom:6px;">1. 마을 탐험 스탬프 미션 달성 현황 (<span id="reportStampSummary"></span>)</h4>
+      <table class="report-table">
+        <thead>
+          <tr><th style="width:45px;">순서</th><th>탐험 장소</th><th>분야</th><th style="width:90px;">미션 결과</th></tr>
+        </thead>
+        <tbody id="reportCourseBody"></tbody>
+      </table>
+
+      <h4 style="font-size:14px; margin-bottom:6px;">2. 내가 직접 발견하고 기록한 우리 동네 장소</h4>
+      <table class="report-table">
+        <thead>
+          <tr><th>장소명</th><th>분류</th><th>작성자</th><th>현장 관찰 기록</th></tr>
+        </thead>
+        <tbody id="reportPinBody"></tbody>
+      </table>
+
+      <div style="border:1px solid #cbd5e1; border-radius:6px; padding:12px; min-height:80px; font-size:13px;">
+        <strong>3. 마을 탐험을 마치고 느낀 점:</strong>
+      </div>
+    </div>
+    <div class="no-print" style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+      <button class="btn btn-outline" onclick="closeModal('reportModal')">닫기</button>
+      <button class="btn btn-primary" onclick="window.print()">🖨️ 보고서 인쇄 / PDF 저장</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const DEFAULT_SPOTS = [
+    {
+      id: 'spot-1',
+      title: '서울청덕초등학교 (출발점)',
+      category: '학교·안전 출발지',
+      lon: 127.0118,
+      lat: 37.6083,
+      desc: '우리 마을 탐험이 시작되는 곳입니다. 정문 앞 어린이보호구역 표지판과 횡단보도 안전 시설을 확인하고 출발해 봅시다.',
+      question: '어린이보호구역(스쿨존)에서 자동차가 지켜야 할 기본 제한속도는 시속 몇 km 이하일까요?',
+      options: ['시속 30km 이하', '시속 50km 이하', '시속 60km 이하'],
+      answer: 0
+    },
+    {
+      id: 'spot-2',
+      title: '정릉천 생태 탐방로',
+      category: '생태·하천 환경',
+      lon: 127.0145,
+      lat: 37.6062,
+      desc: '북한산에서 발원해 청계천으로 흘러가는 생태 하천입니다. 물속에 사는 피라미와 물가에 찾아오는 왜가리·청둥오리를 관찰할 수 있습니다.',
+      question: '정릉천의 물이 흘러가서 만나는 서울의 대표적인 도심 하천은 어디일까요?',
+      options: ['중랑천', '청계천', '탄천'],
+      answer: 1
+    },
+    {
+      id: 'spot-3',
+      title: '유네스코 세계유산 정릉(貞陵)',
+      category: '역사·문화유산',
+      lon: 127.0056,
+      lat: 37.6022,
+      desc: '조선을 건국한 태조 이성계의 계비 신덕왕후 강씨의 능입니다. 정자각과 홍살문, 울창한 소나무 숲이 잘 보존되어 있습니다.',
+      question: '정릉에 모셔진 신덕왕후는 조선의 몇 대 왕의 왕비일까요?',
+      options: ['제1대 태조', '제3대 태종', '제4대 세종'],
+      answer: 0
+    },
+    {
+      id: 'spot-4',
+      title: '성북생태체험관 & 북한산 자락길',
+      category: '산림·생태 학습',
+      lon: 127.0019,
+      lat: 37.6095,
+      desc: '북한산 국립공원 자락에 위치한 생태 학습 공간으로, 숲속 곤충과 야생화, 탄소중립 숲 가꾸기의 중요성을 체험할 수 있습니다.',
+      question: '숲속 나무들이 광합성을 통해 흡수하여 지구 온난화를 막아주는 기체는 무엇일까요?',
+      options: ['이산화탄소', '산소', '질소'],
+      answer: 0
+    }
+  ];
+
+  // 상태 관리
+  let vworldApiKey = localStorage.getItem('vworld_api_key') || '';
+  let currentBaseType = 'Base';
+  let courseSpots = JSON.parse(localStorage.getItem('maeul_course_spots') || 'null') || JSON.parse(JSON.stringify(DEFAULT_SPOTS));
+  let completedStamps = JSON.parse(localStorage.getItem('maeul_stamps') || '[]');
+  let customPins = JSON.parse(localStorage.getItem('maeul_custom_pins') || '[]');
+  let pinPickMode = null; // 'custom' | 'course' | null
+  let pendingCoord = null;
+  let pendingPhotoDataUrl = '';
+  const wmsLayers = {};
+
+  document.getElementById('vworldKeyInput').value = vworldApiKey;
+
+  // 기본 타일 생성
+  function createTileLayer(type, apiKey) {
+    if (!apiKey) {
+      return new ol.layer.Tile({ source: new ol.source.OSM() });
+    }
+    const ext = (type === 'Satellite') ? 'jpeg' : 'png';
+    return new ol.layer.Tile({
+      source: new ol.source.XYZ({
+        url: `https://api.vworld.kr/req/wmts/1.0.0/${apiKey}/${type}/{z}/{y}/{x}.${ext}`,
+        attributions: '© 국토교통부 V-World'
+      })
+    });
+  }
+
+  let baseLayer = createTileLayer(currentBaseType, vworldApiKey);
+  let hybridOverlayLayer = null;
+
+  // 경로선, 마커, GPS 위치 레이어
+  const routeSource = new ol.source.Vector();
+  const routeLayer = new ol.layer.Vector({
+    source: routeSource,
+    style: new ol.style.Style({
+      stroke: new ol.style.Stroke({ color: '#1b6b50', width: 4, lineDash: [8, 6] })
+    })
+  });
+
+  const spotSource = new ol.source.Vector();
+  const spotLayer = new ol.layer.Vector({
+    source: spotSource,
+    style: function(feature) {
+      const isCustom = feature.get('isCustom');
+      const isDone = feature.get('completed');
+      const label = feature.get('label');
+      return new ol.style.Style({
+        image: new ol.style.Circle({
+          radius: isCustom ? 11 : 14,
+          fill: new ol.style.Fill({
+            color: isCustom ? '#f59e0b' : (isDone ? '#16a34a' : '#1b6b50')
+          }),
+          stroke: new ol.style.Stroke({ color: '#ffffff', width: 2.5 })
+        }),
+        text: new ol.style.Text({
+          text: String(label),
+          fill: new ol.style.Fill({ color: '#ffffff' }),
+          font: 'bold 12px sans-serif'
+        })
+      });
+    }
+  });
+
+  const gpsSource = new ol.source.Vector();
+  const gpsLayer = new ol.layer.Vector({
+    source: gpsSource,
+    style: new ol.style.Style({
+      image: new ol.style.Circle({
+        radius: 9,
+        fill: new ol.style.Fill({ color: '#2563eb' }),
+        stroke: new ol.style.Stroke({ color: '#ffffff', width: 3 })
+      })
+    })
+  });
+
+  const map = new ol.Map({
+    target: 'map',
+    layers: [baseLayer, routeLayer, spotLayer, gpsLayer],
+    view: new ol.View({
+      center: ol.proj.fromLonLat([127.0085, 37.6065]),
+      zoom: 15
+    })
+  });
+
+  function applyVWorldKey() {
+    vworldApiKey = document.getElementById('vworldKeyInput').value.trim();
+    localStorage.setItem('vworld_api_key', vworldApiKey);
+    changeBaseLayer(currentBaseType);
+    // 활성화된 WMS 레이어 갱신
+    Object.keys(wmsLayers).forEach(name => {
+      if (wmsLayers[name]) {
+        map.removeLayer(wmsLayers[name]);
+        delete wmsLayers[name];
+        toggleWmsLayer(name, true);
+      }
+    });
+    alert(vworldApiKey ? '브이월드 오픈API 지도가 연결되었습니다.' : '기본 지도로 전환되었습니다.');
+  }
+
+  function changeBaseLayer(type, btnEl) {
+    currentBaseType = type;
+    if (btnEl) {
+      document.querySelectorAll('.floating-group .btn[data-layer]').forEach(b => b.classList.remove('active'));
+      btnEl.classList.add('active');
+    }
+
+    map.removeLayer(baseLayer);
+    if (hybridOverlayLayer) {
+      map.removeLayer(hybridOverlayLayer);
+      hybridOverlayLayer = null;
+    }
+
+    if (!vworldApiKey) {
+      baseLayer = createTileLayer('OSM', '');
+      map.getLayers().insertAt(0, baseLayer);
+      return;
+    }
+
+    if (type === 'Hybrid') {
+      baseLayer = createTileLayer('Satellite', vworldApiKey);
+      hybridOverlayLayer = createTileLayer('Hybrid', vworldApiKey);
+      map.getLayers().insertAt(0, baseLayer);
+      map.getLayers().insertAt(1, hybridOverlayLayer);
+    } else {
+      baseLayer = createTileLayer(type, vworldApiKey);
+      map.getLayers().insertAt(0, baseLayer);
+    }
+  }
+
+  // 1. 브이월드 WMS 국가 공간정보 레이어 토글
+  function toggleWmsLayer(layerName, checked) {
+    if (!checked) {
+      if (wmsLayers[layerName]) {
+        map.removeLayer(wmsLayers[layerName]);
+        delete wmsLayers[layerName];
+      }
+      return;
+    }
+    if (!vworldApiKey) {
+      alert('국가 공간정보(WMS) 레이어를 표시하려면 상단에 브이월드 인증키를 먼저 입력해 주세요.');
+      event.target.checked = false;
+      return;
+    }
+    const wmsLayer = new ol.layer.Tile({
+      opacity: 0.72,
+      source: new ol.source.TileWMS({
+        url: 'https://api.vworld.kr/req/wms',
+        params: {
+          SERVICE: 'WMS',
+          REQUEST: 'GetMap',
+          VERSION: '1.3.0',
+          LAYERS: layerName,
+          STYLES: layerName,
+          CRS: 'EPSG:3857',
+          FORMAT: 'image/png',
+          TRANSPARENT: 'TRUE',
+          KEY: vworldApiKey
+        }
+      })
+    });
+    wmsLayers[layerName] = wmsLayer;
+    map.getLayers().insertAt(1, wmsLayer);
+  }
+
+  // 2. GPS 현재 위치 이동
+  function moveToMyGPS() {
+    if (!navigator.geolocation) {
+      alert('이 브라우저에서는 위치 정보(GPS)를 지원하지 않습니다.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lon = pos.coords.longitude;
+        const lat = pos.coords.latitude;
+        const coord = ol.proj.fromLonLat([lon, lat]);
+        gpsSource.clear();
+        gpsSource.addFeature(new ol.Feature({ geometry: new ol.geom.Point(coord) }));
+        map.getView().animate({ center: coord, zoom: 17, duration: 500 });
+      },
+      () => {
+        alert('현재 위치를 가져올 수 없습니다. 브라우저 위치 권한 허용 여부를 확인해 주세요.');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  }
+
+  // 피처 렌더링
+  function renderMapFeatures() {
+    routeSource.clear();
+    spotSource.clear();
+
+    const coords = courseSpots.map(s => ol.proj.fromLonLat([s.lon, s.lat]));
+    if (coords.length > 1) {
+      routeSource.addFeature(new ol.Feature({ geometry: new ol.geom.LineString(coords) }));
+    }
+
+    courseSpots.forEach((spot, idx) => {
+      spotSource.addFeature(new ol.Feature({
+        geometry: new ol.geom.Point(ol.proj.fromLonLat([spot.lon, spot.lat])),
+        spotData: spot,
+        spotOrder: idx + 1,
+        isCustom: false,
+        completed: completedStamps.includes(spot.id),
+        label: idx + 1
+      }));
+    });
+
+    customPins.forEach(pin => {
+      spotSource.addFeature(new ol.Feature({
+        geometry: new ol.geom.Point(ol.proj.fromLonLat([pin.lon, pin.lat])),
+        customData: pin,
+        isCustom: true,
+        label: '★'
+      }));
+    });
+  }
+
+  // 사이드바 렌더링
+  function renderSidebar() {
+    const courseList = document.getElementById('courseList');
+    courseList.innerHTML = '';
+
+    courseSpots.forEach((spot, idx) => {
+      const isDone = completedStamps.includes(spot.id);
+      const li = document.createElement('li');
+      li.className = `spot-item ${isDone ? 'completed' : ''}`;
+      li.innerHTML = `
+        <div class="spot-num">${isDone ? '✓' : idx + 1}</div>
+        <div class="spot-info">
+          <h4>${spot.title}</h4>
+          <p>${spot.category}</p>
+        </div>
+        <span class="stamp-badge">${isDone ? '스탬프 완료' : '미션 도전'}</span>
+      `;
+      li.onclick = () => {
+        focusLocation(spot.lon, spot.lat);
+        openMissionModal(spot, idx + 1);
+      };
+      courseList.appendChild(li);
+    });
+
+    const validCompleted = completedStamps.filter(id => courseSpots.some(s => s.id === id)).length;
+    const totalCount = courseSpots.length;
+    document.getElementById('stampCountText').textContent = `${validCompleted} / ${totalCount} 완료`;
+    document.getElementById('progressBarFill').style.width = totalCount ? `${(validCompleted / totalCount) * 100}%` : '0%';
+
+    const customList = document.getElementById('customPinList');
+    document.getElementById('customPinCount').textContent = customPins.length;
+    customList.innerHTML = '';
+
+    if (customPins.length === 0) {
+      customList.innerHTML = '<li style="font-size:12px; color:#94a3b8; padding:8px 4px;">아직 등록한 장소가 없습니다. 상단 "+ 나만의 장소 핀" 버튼으로 추가해 보세요!</li>';
+    } else {
+      customPins.forEach(pin => {
+        const li = document.createElement('li');
+        li.className = 'spot-item';
+        li.innerHTML = `
+          <div class="spot-num" style="background:#f59e0b;">★</div>
+          <div class="spot-info">
+            <h4>${pin.title}</h4>
+            <p>${pin.category}${pin.author ? ` · ${pin.author}` : ''}</p>
+            <p style="color:#334155; margin-top:2px;">${pin.note || ''}</p>
+            ${pin.photo ? `<img src="${pin.photo}" class="pin-thumb" alt="현장 사진" />` : ''}
+          </div>
+        `;
+        li.onclick = () => focusLocation(pin.lon, pin.lat);
+        customList.appendChild(li);
+      });
+    }
+  }
+
+  function focusLocation(lon, lat) {
+    map.getView().animate({ center: ol.proj.fromLonLat([lon, lat]), zoom: 16, duration: 500 });
+  }
+
+  function fitCourseBounds() {
+    if (courseSpots.length === 0) return;
+    const extent = routeSource.getExtent();
+    map.getView().fit(extent, { padding: [60, 60, 60, 60], duration: 500 });
+  }
+
+  // 미션 퀴즈 모달
+  function openMissionModal(spot, orderNum) {
+    document.getElementById('mCategory').textContent = spot.category;
+    document.getElementById('mTitle').textContent = `${orderNum}. ${spot.title}`;
+    document.getElementById('mDesc').textContent = spot.desc;
+    document.getElementById('mQuestion').textContent = `Q. ${spot.question}`;
+
+    const optContainer = document.getElementById('mOptions');
+    optContainer.innerHTML = '';
+
+    spot.options.forEach((optText, index) => {
+      const btn = document.createElement('button');
+      btn.className = 'quiz-opt';
+      btn.textContent = `${index + 1}) ${optText}`;
+      btn.onclick = () => {
+        if (index === spot.answer) {
+          btn.classList.add('correct');
+          btn.textContent += '  🎉 정답! 스탬프 획득';
+          if (!completedStamps.includes(spot.id)) {
+            completedStamps.push(spot.id);
+            localStorage.setItem('maeul_stamps', JSON.stringify(completedStamps));
+            renderMapFeatures();
+            renderSidebar();
+          }
+        } else {
+          btn.classList.add('wrong');
+          btn.textContent += '  ❌ 다시 생각해 보세요!';
+        }
+      };
+      optContainer.appendChild(btn);
+    });
+
+    document.getElementById('missionModal').classList.add('open');
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  // 지도 클릭 핸들링
+  map.on('singleclick', function(evt) {
+    const lonLat = ol.proj.toLonLat(evt.coordinate);
+
+    if (pinPickMode === 'custom') {
+      pendingCoord = { lon: lonLat[0], lat: lonLat[1] };
+      pendingPhotoDataUrl = '';
+      document.getElementById('selectedCoordText').textContent =
+        `선택 위치 좌표: 경도 ${pendingCoord.lon.toFixed(5)}, 위도 ${pendingCoord.lat.toFixed(5)}`;
+      document.getElementById('pinTitleInput').value = '';
+      document.getElementById('pinNoteInput').value = '';
+      document.getElementById('pinPhotoInput').value = '';
+      document.getElementById('pinPhotoPreview').style.display = 'none';
+      document.getElementById('addPinModal').classList.add('open');
+      return;
+    }
+
+    if (pinPickMode === 'course') {
+      document.getElementById('newSpotLon').value = lonLat[0].toFixed(5);
+      document.getElementById('newSpotLat').value = lonLat[1].toFixed(5);
+      cancelPinPick();
+      document.getElementById('courseEditorModal').classList.add('open');
+      return;
+    }
+
+    map.forEachFeatureAtPixel(evt.pixel, function(feature) {
+      const spot = feature.get('spotData');
+      const orderNum = feature.get('spotOrder');
+      const custom = feature.get('customData');
+      if (spot) {
+        openMissionModal(spot, orderNum);
+      } else if (custom) {
+        alert(`[${custom.title}]
+분류: ${custom.category}
+작성자: ${custom.author || '미입력'}
+기록: ${custom.note || '내용 없음'}`);
+      }
+    });
+  });
+
+  function startPinPick(mode) {
+    pinPickMode = mode;
+    const banner = document.getElementById('pinModeBanner');
+    document.getElementById('pinBannerText').textContent =
+      mode === 'course'
+        ? '지도 위에서 새 탐험 코스 지점의 위치를 클릭하세요!'
+        : '지도 위 원하는 위치를 클릭해 나만의 발견 장소를 등록하세요!';
+    banner.classList.add('show');
+  }
+
+  function cancelPinPick() {
+    pinPickMode = null;
+    document.getElementById('pinModeBanner').classList.remove('show');
+  }
+
+  // 사진 리사이즈 압축(localStorage 용량 보호)
+  function previewPinPhoto(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const img = new Image();
+      img.onload = function() {
+        const canvas = document.createElement('canvas');
+        const maxW = 640;
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        pendingPhotoDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        const preview = document.getElementById('pinPhotoPreview');
+        preview.src = pendingPhotoDataUrl;
+        preview.style.display = 'block';
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function saveCustomPin() {
+    const title = document.getElementById('pinTitleInput').value.trim();
+    if (!title) {
+      alert('장소 이름을 입력해 주세요.');
+      return;
+    }
+    const author = document.getElementById('pinAuthorInput').value.trim();
+    const category = document.getElementById('pinCatInput').value;
+    const note = document.getElementById('pinNoteInput').value.trim();
+
+    customPins.push({
+      id: 'pin-' + Date.now(),
+      title,
+      author,
+      category,
+      note,
+      photo: pendingPhotoDataUrl,
+      lon: pendingCoord.lon,
+      lat: pendingCoord.lat
+    });
+
+    try {
+      localStorage.setItem('maeul_custom_pins', JSON.stringify(customPins));
+    } catch (e) {
+      alert('저장 공간 한도로 사진은 제외하고 기록만 저장합니다.');
+      customPins[customPins.length - 1].photo = '';
+      localStorage.setItem('maeul_custom_pins', JSON.stringify(customPins));
+    }
+
+    closeModal('addPinModal');
+    cancelPinPick();
+    renderMapFeatures();
+    renderSidebar();
+  }
+
+  function clearCustomPins() {
+    if (!confirm('등록한 나만의 장소 핀을 모두 삭제할까요?')) return;
+    customPins = [];
+    localStorage.removeItem('maeul_custom_pins');
+    renderMapFeatures();
+    renderSidebar();
+  }
+
+  // 3. 학급 탐험 데이터 JSON 내보내기 / 취합
+  function exportClassData() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      courseSpots,
+      completedStamps,
+      customPins
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `maeul-tamheom-data-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function importClassData(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      try {
+        const data = JSON.parse(e.target.result);
+        if (Array.isArray(data.customPins)) {
+          const existingIds = new Set(customPins.map(p => p.id || `${p.title}_${p.lon}`));
+          let added = 0;
+          data.customPins.forEach(p => {
+            const key = p.id || `${p.title}_${p.lon}`;
+            if (!existingIds.has(key)) {
+              customPins.push(p);
+              added++;
+            }
+          });
+          localStorage.setItem('maeul_custom_pins', JSON.stringify(customPins));
+          renderMapFeatures();
+          renderSidebar();
+          alert(`학급 탐험 데이터 취합 완료! 새로운 장소 핀 ${added}개가 추가되었습니다.`);
+        }
+      } catch (err) {
+        alert('올바른 탐험 데이터(.json) 파일이 아닙니다.');
+      }
+      event.target.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  // 4. 교사용 탐험 코스 편집기
+  function openCourseEditor() {
+    renderEditorList();
+    document.getElementById('courseEditorModal').classList.add('open');
+  }
+
+  function renderEditorList() {
+    const box = document.getElementById('editorSpotList');
+    box.innerHTML = '';
+    courseSpots.forEach((s, idx) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; font-size:13px;';
+      row.innerHTML = `
+        <span><strong>${idx + 1}. ${s.title}</strong> <span style="color:#64748b;">(${s.category})</span></span>
+        <button class="btn btn-danger" style="padding:3px 8px; font-size:11.5px;" onclick="deleteCourseSpot(${idx})">삭제</button>
+      `;
+      box.appendChild(row);
+    });
+  }
+
+  function pickCoordForCourse() {
+    closeModal('courseEditorModal');
+    startPinPick('course');
+  }
+
+  function addCourseSpot() {
+    const title = document.getElementById('newSpotTitle').value.trim();
+    const category = document.getElementById('newSpotCat').value.trim() || '마을 탐방';
+    const lon = parseFloat(document.getElementById('newSpotLon').value);
+    const lat = parseFloat(document.getElementById('newSpotLat').value);
+    const desc = document.getElementById('newSpotDesc').value.trim() || '현장 관찰 포인트입니다.';
+    const question = document.getElementById('newSpotQ').value.trim() || '이 장소의 특징으로 알맞은 것은?';
+    const optsRaw = document.getElementById('newSpotOpts').value.split(',').map(v => v.trim()).filter(Boolean);
+    const answer = parseInt(document.getElementById('newSpotAns').value, 10) || 0;
+
+    if (!title || isNaN(lon) || isNaN(lat) || optsRaw.length < 2) {
+      alert('장소명, 경도/위도 좌표, 보기 2개 이상을 모두 입력해 주세요.');
+      return;
+    }
+
+    courseSpots.push({
+      id: 'spot-' + Date.now(),
+      title,
+      category,
+      lon,
+      lat,
+      desc,
+      question,
+      options: optsRaw,
+      answer: Math.min(answer, optsRaw.length - 1)
+    });
+    localStorage.setItem('maeul_course_spots', JSON.stringify(courseSpots));
+
+    document.getElementById('newSpotTitle').value = '';
+    document.getElementById('newSpotDesc').value = '';
+    document.getElementById('newSpotQ').value = '';
+    document.getElementById('newSpotOpts').value = '';
+
+    renderEditorList();
+    renderMapFeatures();
+    renderSidebar();
+  }
+
+  function deleteCourseSpot(index) {
+    if (!confirm('이 탐험 지점을 코스에서 삭제할까요?')) return;
+    courseSpots.splice(index, 1);
+    localStorage.setItem('maeul_course_spots', JSON.stringify(courseSpots));
+    renderEditorList();
+    renderMapFeatures();
+    renderSidebar();
+  }
+
+  function resetDefaultCourse() {
+    if (!confirm('기본 정릉 탐험 코스 4곳으로 초기화할까요?')) return;
+    courseSpots = JSON.parse(JSON.stringify(DEFAULT_SPOTS));
+    localStorage.setItem('maeul_course_spots', JSON.stringify(courseSpots));
+    renderEditorList();
+    renderMapFeatures();
+    renderSidebar();
+  }
+
+  // 5. 인쇄용 체험 보고서
+  function openReportModal() {
+    const today = new Date().toLocaleDateString('ko-KR');
+    document.getElementById('reportDateText').textContent = `탐험일: ${today}`;
+    const validCompleted = completedStamps.filter(id => courseSpots.some(s => s.id === id)).length;
+    document.getElementById('reportStampSummary').textContent = `${validCompleted} / ${courseSpots.length}개 스탬프 획득`;
+
+    const cBody = document.getElementById('reportCourseBody');
+    cBody.innerHTML = '';
+    courseSpots.forEach((s, idx) => {
+      const done = completedStamps.includes(s.id);
+      cBody.innerHTML += `<tr><td>${idx + 1}</td><td>${s.title}</td><td>${s.category}</td><td>${done ? '✅ 완료' : '미완료'}</td></tr>`;
+    });
+
+    const pBody = document.getElementById('reportPinBody');
+    pBody.innerHTML = '';
+    if (customPins.length === 0) {
+      pBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748b;">등록된 나만의 장소가 없습니다.</td></tr>';
+    } else {
+      customPins.forEach(p => {
+        pBody.innerHTML += `<tr><td>${p.title}</td><td>${p.category}</td><td>${p.author || '-'}</td><td>${p.note || '-'}</td></tr>`;
+      });
+    }
+
+    document.getElementById('reportModal').classList.add('open');
+  }
+
+  // 초기 렌더링
+  renderMapFeatures();
+  renderSidebar();
+</script>
+</body>
+</html>
